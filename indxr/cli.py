@@ -14,6 +14,7 @@ except ImportError:
 
 from .parser import IndexParser
 from .generators import BookPDFGenerator, MasterIndexGenerator, CompactIndexGenerator
+from .lint import IndexLinter
 
 
 @click.group()
@@ -26,7 +27,7 @@ def main():
 @main.command()
 @click.option(
     '-i', '--index-dir',
-    type=click.Path(exists=True, file_okay=False, path_type=Path),
+    type=click.Path(file_okay=False, path_type=Path),
     default='Cards/Index',
     help='Directory containing index markdown files'
 )
@@ -117,7 +118,7 @@ def books(
 @main.command()
 @click.option(
     '-i', '--index-dir',
-    type=click.Path(exists=True, file_okay=False, path_type=Path),
+    type=click.Path(file_okay=False, path_type=Path),
     default='Cards/Index',
     help='Directory containing index markdown files'
 )
@@ -231,7 +232,7 @@ def master(
 @main.command()
 @click.option(
     '-i', '--index-dir',
-    type=click.Path(exists=True, file_okay=False, path_type=Path),
+    type=click.Path(file_okay=False, path_type=Path),
     default='Cards/Index',
     help='Directory containing index markdown files'
 )
@@ -322,7 +323,110 @@ def compact(
 @main.command()
 @click.option(
     '-i', '--index-dir',
-    type=click.Path(exists=True, file_okay=False, path_type=Path),
+    type=click.Path(file_okay=False, path_type=Path),
+    default='Cards/Index',
+    help='Directory containing index markdown files'
+)
+@click.option(
+    '--file-pattern',
+    type=str,
+    default='Book * Index.md',
+    help='Glob pattern for finding index files'
+)
+@click.option(
+    '-c', '--config',
+    type=click.Path(exists=True, dir_okay=False, path_type=Path),
+    help='Path to config file (TOML format)'
+)
+@click.option(
+    '--json', 'json_output',
+    is_flag=True,
+    default=False,
+    help='Output JSON report instead of text'
+)
+@click.option(
+    '--no-info',
+    is_flag=True,
+    default=False,
+    help='Suppress info-level messages (tag families)'
+)
+@click.option(
+    '--errors-only',
+    is_flag=True,
+    default=False,
+    help='Show only errors (suppress warnings and info)'
+)
+@click.option(
+    '--allow-file',
+    type=click.Path(exists=True, dir_okay=False, path_type=Path),
+    help='Text file of extra allowed words, one per line (# starts a comment)'
+)
+def lint(
+    index_dir: Path,
+    file_pattern: str,
+    config: Optional[Path],
+    json_output: bool,
+    no_info: bool,
+    errors_only: bool,
+    allow_file: Optional[Path],
+):
+    """Lint index files for tag quality issues (spelling, case, near-duplicates)"""
+
+    extra_allow: set = set()
+
+    # Load config if provided
+    if config:
+        with open(config, 'rb') as f:
+            config_data = tomllib.load(f)
+        index_dir = Path(config_data.get('index_dir', index_dir))
+        file_pattern = config_data.get('file_pattern', file_pattern)
+        extra_allow |= {w.lower() for w in config_data.get('lint_allow', [])}
+        if allow_file is None and config_data.get('lint_allow_file'):
+            allow_file = Path(config_data['lint_allow_file'])
+
+    # Course-specific vocabulary lives alongside the index, not in the source
+    if allow_file:
+        for line in Path(allow_file).read_text(encoding='utf-8').splitlines():
+            word = line.split('#', 1)[0].strip().lower()
+            if word:
+                extra_allow.add(word)
+
+    if not index_dir.exists():
+        click.echo(f"Error: Index directory '{index_dir}' does not exist.", err=True)
+        sys.exit(1)
+
+    # Find index files (supports both flat and recursive patterns like '*/Index.md')
+    index_files = sorted(index_dir.glob(file_pattern))
+
+    if not index_files:
+        click.echo(f"No index files found in {index_dir} matching '{file_pattern}'", err=True)
+        sys.exit(1)
+
+    if not json_output:
+        click.echo(f"Found {len(index_files)} index file(s)\n")
+
+    linter = IndexLinter(extra_allow=extra_allow or None)
+
+    for f in index_files:
+        count = linter.ingest_file(str(f))
+        if not json_output:
+            click.echo(f"  Parsed {f.name}: {count} entries")
+
+    linter.check_all()
+
+    if json_output:
+        click.echo(linter.report_json())
+    else:
+        click.echo(linter.report(show_info=not no_info, errors_only=errors_only))
+
+    errors = [i for i in linter.issues if i.level == "error"]
+    sys.exit(1 if errors else 0)
+
+
+@main.command()
+@click.option(
+    '-i', '--index-dir',
+    type=click.Path(file_okay=False, path_type=Path),
     default='Cards/Index',
     help='Directory containing index markdown files'
 )
