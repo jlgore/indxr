@@ -123,6 +123,63 @@ indxr master -i Cards/Index -o output --title "Master Index" --top-tags 20
 indxr compact -i Cards/Index -o output --title "Quick Reference"
 ```
 
+**`indxr lint`** - Check tag quality before generating PDFs
+
+```bash
+indxr lint -i Cards/Index --errors-only
+```
+
+Misspelled tags are the main thing that quietly degrades an index: `#secuirty`
+and `#security` become two separate entries, so half your page references go
+missing from the one you look up during the exam. `lint` catches those, plus
+case splits (`#MITRE-ATTACK` vs `#mitre-attack`) and near-duplicate tags.
+
+It exits non-zero when it finds errors, so it works as a gate:
+
+```bash
+indxr lint -i Cards/Index --errors-only && indxr all -i Cards/Index -o output
+```
+
+Findings come in three tiers:
+
+- **error** - unparseable entries, book-number mismatches (e.g., `Book 1` entries
+  inside `Book 2/Index.md`), orphan tag lines broken off from a slide entry,
+  known typos, rare words within two edits of a common word in your own index
+  (`#surcata` next to `#suricata` used 20x), or transpositions keeping the first
+  and last two letters (`#secuirty` -> `security`)
+- **warning** - duplicate page entries within the same book, stray bare `#` tokens,
+  dictionary-only spelling suggestions, case splits, and near-duplicates.
+- **info** - tag families with 4+ members, for auditing how you group topics
+
+A plain dictionary check is useless on technical material - it "corrects" `#aes`
+to *as* and `#acl` to *all*. The tiering above exists to keep that noise out of
+the error list. Anything it still gets wrong belongs in your allow list.
+
+#### Allow list
+
+Course vocabulary goes in a text file next to your index, not in the tool:
+
+```text
+# sec530-allow.txt
+zscaler
+suricata
+pfsense       # comments are fine
+```
+
+```bash
+indxr lint -i Cards/Index --allow-file sec530-allow.txt
+```
+
+Or point at it from your config, so plain `indxr lint -c indxr.toml` picks it up:
+
+```toml
+lint_allow_file = "sec530-allow.txt"
+lint_allow = ["zscaler", "suricata"]   # inline alternative
+```
+
+Expect to add a dozen or so entries when you start a new course, then rarely
+touch it again.
+
 ### Options
 
 All commands support these common options:
@@ -145,6 +202,10 @@ Additional options per command:
 
 **compact:**
 - `--title TEXT` - Custom title for compact index
+
+**lint:**
+- `--errors-only` - Show only errors, suppressing warnings and info
+- `--allow-file PATH` - Text file of extra allowed words, one per line (`#` starts a comment)
 
 ### Configuration File
 

@@ -21,3 +21,9 @@ master_subtitle = "Comprehensive Topic Index Across All Books"
 
 # Customization for compact index
 compact_title = "SANS SEC504<br/>Compact Index"
+
+# Spellcheck allow list for `indxr lint` - course vocabulary that is not a typo.
+# Point at a text file (one word per line, # for comments), list words inline,
+# or both.
+# lint_allow_file = "sec504-allow.txt"
+# lint_allow = ["zscaler", "suricata", "pfsense"]

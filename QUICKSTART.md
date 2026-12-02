@@ -55,6 +55,16 @@ indxr master -i Cards/Index -o output
 indxr compact -i Cards/Index -o output
 ```
 
+### Check Your Tags First
+
+```bash
+# Catch misspelled tags and lines that won't parse
+indxr lint -i Cards/Index
+
+# Errors only, as a gate before generating
+indxr lint -i Cards/Index --errors-only && indxr all -i Cards/Index -o output
+```
+
 ## Customization
 
 ### Add Custom Titles
